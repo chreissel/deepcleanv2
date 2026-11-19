@@ -15,7 +15,7 @@ class ConvBlock(nn.Module):
         padding: int,
         transpose: bool,
         output_padding: Optional[int] = None,
-        activation: nn.Module = nn.Tanh,
+        activation: nn.Module = nn.Tanh(),
     ) -> None:
         super().__init__()
 
@@ -52,7 +52,7 @@ class Autoencoder(Architecture):
         self,
         num_witnesses: int,
         hidden_channels: list[int],
-        activation: nn.Module = nn.ReLU(),
+        activation: nn.Module = nn.Tanh(),
     ) -> None:
         super().__init__()
 
@@ -82,8 +82,12 @@ class Autoencoder(Architecture):
             self.downsampler.add_module(f"CONV_{i+1}", conv_block)
             in_channels = out_channels
 
+        # mirror the encoder on the way back up. As in the original
+        # DeepClean network, the last decoder block maps back to
+        # `num_witnesses` channels and only the final output convolution
+        # collapses these down to the single predicted noise channel
         self.upsampler = nn.Sequential()
-        out_layers = hidden_channels[-2:None:-1] + [1]
+        out_layers = hidden_channels[-2:None:-1] + [num_witnesses]
         for i, out_channels in enumerate(out_layers):
             conv_block = ConvBlock(
                 in_channels,
