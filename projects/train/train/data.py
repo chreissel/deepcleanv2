@@ -188,16 +188,17 @@ class DeepCleanDataset(pl.LightningDataModule):
         self.train_X = self.X_scaler(train_X)
         self.valid_X = self.X_scaler(valid_X)
 
-        # do the same to our output timeseries,
-        # but bandpass filter the targets up front
-        # in case we have a time-domain component
-        # to our loss function. We have to do the
-        # bandpass filtering back in numpy because
-        # I can't get torchaudio to work properly
+        # for the target, first bandpass filter the strain
+        # and then standardize it using the mean and std of
+        # the *bandpassed* strain, as in the original DeepClean
+        # code. Fitting on the raw strain instead would scale by
+        # the std of the (dominant) out-of-band noise and leave
+        # a tiny in-band target. We have to do the bandpass
+        # filtering back in numpy because I can't get
+        # torchaudio to work properly
+        train_y = torch.Tensor(self.bandpass(train_y.numpy()))
         self.y_scaler.fit(train_y)
-        train_y = self.y_scaler(train_y)
-        train_y = self.bandpass(train_y.numpy())
-        self.train_y = torch.Tensor(train_y)
+        self.train_y = self.y_scaler(train_y)
 
         # we don't need to do any preprocessing on the
         # validation target timeseries since we're
