@@ -1,4 +1,5 @@
 import logging
+import math
 
 import h5py
 import torch
@@ -58,6 +59,7 @@ class DeepCleanDataset(pl.LightningDataModule):
         inference_sampling_rate: float,
         start_offset: float = 0,
         filt_order: float = 8,
+        shuffle: bool = False,
     ):
         super().__init__()
         self.save_hyperparameters()
@@ -86,14 +88,19 @@ class DeepCleanDataset(pl.LightningDataModule):
 
         # compute our number of batches per epoch
         # up front so that this can be communicated
-        # to any other modules that need it, e.g.
-        # learning rate scheduler
-        train_size = int(train_duration * self.sample_rate)
+        # to any other modules that need it. Use the
+        # size of the training split (after removing the
+        # integer-second validation segment, see `setup`)
+        # and count the final partial batch, like a
+        # torch DataLoader without drop_last
+        size = int(train_duration * self.sample_rate)
+        valid_size = int(valid_frac * size)
+        valid_size = int(int(valid_size / self.sample_rate) * self.sample_rate)
+        train_size = size - valid_size
         stride = int(train_stride * self.sample_rate)
         kernel_size = int(kernel_length * self.sample_rate)
-        size = int(size * (1 - valid_frac))
-        samples_per_epoch = (train_size - kernel_size) // stride + 1
-        self.steps_per_epoch = int(samples_per_epoch // batch_size)
+        num_windows = self._num_windows(train_size, kernel_size, stride)
+        self.steps_per_epoch = (num_windows - 1) // batch_size + 1
 
         # create some modules we'll use for pre/postprocessing
         self.X_scaler = ChannelWiseScaler(len(self.witness_channels))
@@ -101,6 +108,33 @@ class DeepCleanDataset(pl.LightningDataModule):
         self.bandpass = BandpassFilter(
             freq_low, freq_high, self.sample_rate, filt_order
         )
+
+    @staticmethod
+    def _num_windows(size: int, kernel_size: int, stride: int) -> int:
+        """
+        Number of windows on a fixed grid with step `stride`,
+        including a final partial window, as in the original
+        DeepClean TimeSeriesSegmentDataset
+        """
+        return int(math.ceil((size - kernel_size) / stride)) + 1
+
+    @staticmethod
+    def _pad_last_window(X: torch.Tensor, kernel_size: int, stride: int):
+        """
+        If the last window on the grid extends past the end of
+        the timeseries, pad each channel with the median of that
+        last (partial) window, like np.pad(..., mode="median") in
+        the original DeepClean code
+        """
+        size = X.shape[-1]
+        num_windows = DeepCleanDataset._num_windows(size, kernel_size, stride)
+        pad = (num_windows - 1) * stride + kernel_size - size
+        if pad <= 0:
+            return X
+        tail = X[:, (num_windows - 1) * stride :]
+        median = torch.quantile(tail.double(), 0.5, dim=-1, keepdim=True)
+        median = median.to(X.dtype).expand(-1, pad)
+        return torch.cat([X, median], dim=-1)
 
     @property
     def strain_channel(self):
@@ -211,6 +245,12 @@ class DeepCleanDataset(pl.LightningDataModule):
         # tensor since this will be slightly faster
         X = torch.cat([self.train_y[None], self.train_X])
 
+        # as in the original DeepClean code, sample windows on a
+        # fixed grid with step `train_stride` (in time order unless
+        # `shuffle=True`) and median-pad the final partial window
+        stride = int(self.hparams.train_stride * self.sample_rate)
+        X = self._pad_last_window(X, self.kernel_size, stride)
+
         # move our dataset onto the GPU up front since
         # each batch will be roughly the same amount of
         # data anyway. TODO: generalize for arbitrary
@@ -219,9 +259,9 @@ class DeepCleanDataset(pl.LightningDataModule):
             X,
             kernel_size=self.kernel_size,
             batch_size=self.hparams.batch_size,
-            batches_per_epoch=self.steps_per_epoch,
+            stride=stride,
             coincident=True,
-            shuffle=True,
+            shuffle=self.hparams.shuffle,
             device=f"cuda:{self.trainer.device_ids[0]}",
         )
         return dataset
