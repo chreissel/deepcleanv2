@@ -29,7 +29,8 @@ model:
     class_path: train.metrics.OnlinePsdRatio
     init_args:
       stitch: overlap_add   # [window] = hanning overlap-add
-      filter_pad: 0.8
+      filter_mode: whole    # bandpass the whole segment at once
+      filter_pad: 0.8       # only used with filter_mode: framed
       edge_pad: 0.2         # only used with stitch: edge
   # original stops after 5 epochs without improvement
   patience: 5

@@ -124,6 +124,14 @@ class OnlinePsdRatio(Metric):
             "edge" keeps from each window only the last stride that
             is at least `edge_pad` away from its right edge, which
             mimics the low-latency online cleaning in projects/clean.
+        filter_mode:
+            How to postprocess (unscale + bandpass) the stitched noise
+            prediction. "whole" (default) filters the full timeseries
+            at once, as in the original offline DeepClean cleaning
+            (dc-prod-clean); the output covers the whole segment.
+            "framed" filters 1s frames padded by `filter_pad` on each
+            side, mimicking online cleaning; the first and last frame
+            are dropped, so the output starts 1s into the segment.
     """
 
     def __init__(
@@ -136,6 +144,7 @@ class OnlinePsdRatio(Metric):
         bandpass: Callable,
         y_scaler: torch.nn.Module,
         stitch: str = "overlap_add",
+        filter_mode: str = "whole",
     ) -> None:
         super().__init__()
         if stitch not in ("overlap_add", "edge"):
@@ -143,6 +152,11 @@ class OnlinePsdRatio(Metric):
                 f'stitch must be "overlap_add" or "edge", got {stitch}'
             )
         self.stitch = stitch
+        if filter_mode not in ("whole", "framed"):
+            raise ValueError(
+                f'filter_mode must be "whole" or "framed", got {filter_mode}'
+            )
+        self.filter_mode = filter_mode
         self.stride = int(sample_rate / inference_sampling_rate)
         self.kernel_size = int(kernel_length * sample_rate)
         self.filter_pad = int(filter_pad * sample_rate)
@@ -241,6 +255,26 @@ class OnlinePsdRatio(Metric):
             y_pred = self._stitch_overlap_add(size)
         else:
             y_pred = self._stitch_edge(size)
+
+        if self.filter_mode == "whole":
+            return self._postprocess_whole(y_pred)
+        return self._postprocess_framed(y_pred)
+
+    def _postprocess_whole(self, y_pred):
+        # offline cleaning as in the original DeepClean code: undo the
+        # target scaling and bandpass the full noise prediction at once
+        device = y_pred.device
+        noise = self.y_scaler(y_pred.double(), reverse=True)
+        noise = self.bandpass(noise.cpu().detach().numpy())
+        noise = torch.tensor(noise, device=device).reshape(1, -1)
+
+        # raw strain over the same samples (edge stitching does not
+        # produce predictions for the last `edge_pad` samples)
+        raw = torch.cat(self.strain, dim=0).reshape(1, -1)
+        raw = raw[:, : noise.shape[-1]]
+        return noise, raw.double()
+
+    def _postprocess_framed(self, y_pred):
         device = y_pred.device
 
         # now clean the target timeseries in the
