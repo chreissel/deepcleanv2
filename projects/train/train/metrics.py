@@ -7,6 +7,34 @@ from torchmetrics import Metric
 
 
 class PsdRatio(torch.nn.Module):
+    """
+    PSD-ratio (+ optional MSE) loss, matching the composite loss of
+    the original DeepClean production code
+    (`deepclean_prod.criterion.CompositePSDLoss`):
+
+        loss = psd_weight * PSD-ratio + mse_weight * MSE
+
+    where the PSD-ratio term is the band-integrated ratio of the
+    Welch PSD of the residual (strain - pred) over the Welch PSD
+    of the strain, normalized by the total bandwidth:
+
+        sum_{fl < f < fh} ratio(f) * df / sum(fh - fl)
+
+    Args:
+        sample_rate: Sample rate of the timeseries
+        fftlength: FFT length in seconds of the Welch PSD estimate
+        freq_low: Low edges of the frequency bands
+        freq_high: High edges of the frequency bands
+        overlap: Overlap of Welch segments in seconds.
+            Defaults to `fftlength / 2`.
+        asd: If True, use the ratio of ASDs instead of PSDs
+        average: How to average Welch segments, "mean" or "median"
+        psd_weight: Weight of the PSD-ratio term
+        mse_weight: Weight of the MSE term
+        reduction: How to reduce the per-sample loss over the batch,
+            one of "sum", "mean" or "none"
+    """
+
     def __init__(
         self,
         sample_rate: float,
@@ -15,27 +43,42 @@ class PsdRatio(torch.nn.Module):
         freq_high: list[float],
         overlap: Optional[float] = None,
         asd: bool = False,
+        average: str = "mean",
+        psd_weight: float = 1.0,
+        mse_weight: float = 0.0,
+        reduction: str = "sum",
     ) -> None:
         super().__init__()
+        if reduction not in ("sum", "mean", "none"):
+            raise ValueError(
+                f'reduction must be "sum", "mean" or "none", got {reduction}'
+            )
         self.spectral_density = SpectralDensity(
             sample_rate,
             fftlength,
             overlap=overlap,
-            average="median",
+            average=average,
             fast=True,
         )
         self.asd = asd
         self.sample_rate = sample_rate
+        self.psd_weight = psd_weight
+        self.mse_weight = mse_weight
+        self.reduction = reduction
 
-        N = int(fftlength * sample_rate / 2) + 1
-        mask = torch.zeros((N,), dtype=torch.bool)
+        # only include frequency bins strictly inside each band
+        nperseg = int(fftlength * sample_rate)
+        freqs = torch.linspace(0.0, sample_rate / 2, nperseg // 2 + 1)
+        mask = torch.zeros_like(freqs, dtype=torch.bool)
+        bandwidth = 0.0
         for fl, fh in zip(freq_low, freq_high):
-            low = int(fl * fftlength)
-            high = int(fh * fftlength)
-            mask[low : high + 1] = 1
+            mask |= (fl < freqs) & (freqs < fh)
+            bandwidth += fh - fl
         self.register_buffer("mask", mask)
+        self.df = float(freqs[1] - freqs[0])
+        self.bandwidth = bandwidth
 
-    def forward(self, pred, strain):
+    def psd_loss(self, pred, strain):
         cleaned = strain - pred
         residual = self.spectral_density(cleaned.double())
         target = self.spectral_density(strain.double())
@@ -44,8 +87,26 @@ class PsdRatio(torch.nn.Module):
         ratio = ratio[:, self.mask]
         if self.asd:
             ratio = ratio**0.5
-        loss = ratio.mean(dim=-1)
+        return ratio.sum(dim=-1) * self.df / self.bandwidth
+
+    def mse_loss(self, pred, strain):
+        return ((strain.double() - pred.double()) ** 2).mean(dim=-1)
+
+    def forward(self, pred, strain):
+        if self.mse_weight == 0:
+            loss = self.psd_weight * self.psd_loss(pred, strain)
+        elif self.psd_weight == 0:
+            loss = self.mse_weight * self.mse_loss(pred, strain)
+        else:
+            loss = self.psd_weight * self.psd_loss(pred, strain)
+            loss = loss + self.mse_weight * self.mse_loss(pred, strain)
+
+        if self.reduction == "sum":
+            return loss.sum()
+        elif self.reduction == "mean":
+            return loss.mean()
         return loss
+
 
 class OnlinePsdRatio(Metric):
     def __init__(
