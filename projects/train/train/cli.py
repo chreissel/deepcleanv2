@@ -46,6 +46,11 @@ class AframeCLI(LightningCLI):
             apply_on="parse",
         )
         parser.link_arguments(
+            "data.kernel_length",
+            "model.metric.init_args.kernel_length",
+            apply_on="parse",
+        )
+        parser.link_arguments(
             "data.sample_rate",
             "model.metric.init_args.sample_rate",
             apply_on="instantiate",

@@ -112,6 +112,7 @@ class OnlinePsdRatio(Metric):
     def __init__(
         self,
         inference_sampling_rate: float,
+        kernel_length: float,
         edge_pad: float,
         filter_pad: float,
         sample_rate: float,
@@ -120,6 +121,7 @@ class OnlinePsdRatio(Metric):
     ) -> None:
         super().__init__()
         self.stride = int(sample_rate / inference_sampling_rate)
+        self.kernel_size = int(kernel_length * sample_rate)
         self.filter_pad = int(filter_pad * sample_rate)
         self.edge_pad = int(edge_pad * sample_rate)
         self.sample_rate = sample_rate
@@ -156,7 +158,9 @@ class OnlinePsdRatio(Metric):
         # with some fancy indexing. We'll start by building
         # the array of indices we'll grab from the predicted batches
         get_idx = torch.arange(self.stride, device=device)
-        offset = int(self.sample_rate) - self.edge_pad - self.stride
+        # take the last stride of each window that is at least
+        # `edge_pad` away from the window's right edge
+        offset = self.kernel_size - self.edge_pad - self.stride
         get_idx += offset
 
         # then turn this into a matrix of indices where

@@ -250,10 +250,13 @@ class DeepCleanDataset(pl.LightningDataModule):
             device="cpu",
         )
 
+        # the strain is cut into non-overlapping 1s frames,
+        # which is what OnlinePsdRatio.clean expects
+        frame_size = int(self.sample_rate)
         strain = InMemoryDataset(
             y[None],
-            kernel_size=self.kernel_size,
-            stride=stride,
+            kernel_size=frame_size,
+            stride=frame_size,
             batch_size=4 * self.hparams.batch_size,
             coincident=True,
             shuffle=False,
