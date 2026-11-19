@@ -79,10 +79,17 @@ def main(args=None):
     prefix, start, duration = get_file_info(cli.datamodule.hparams.fname)
     strain = cli.datamodule.hparams.channels[0]
 
+    # the predict split starts `start_offset` seconds into the file;
+    # with framed filtering the first 1s frame is dropped as well
+    metric = cli.model.metric
+    t0 = float(start) + cli.datamodule.hparams.start_offset
+    if metric.filter_mode == "framed":
+        t0 += 1
+
     ts_dict = TimeSeriesDict()
-    ts_dict[strain] = TimeSeries(data=raw, t0=start, sample_rate=cli.model.metric.sample_rate,
+    ts_dict[strain] = TimeSeries(data=raw, t0=t0, sample_rate=cli.model.metric.sample_rate,
                 channel=strain, unit='seconds')
-    ts_dict[strain + "_DC"] = TimeSeries(data=clean, t0=start, sample_rate=cli.model.metric.sample_rate,
+    ts_dict[strain + "_DC"] = TimeSeries(data=clean, t0=t0, sample_rate=cli.model.metric.sample_rate,
                 channel=strain+"_DC", unit='seconds')
 
     fname = "{}-{}-{}.gwf".format(
