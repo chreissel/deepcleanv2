@@ -1,6 +1,14 @@
+# Offline training/cleaning config matching the original DeepClean
+# production code (deepclean-prod, example_configs/*.ini).
+# Corresponding original parameter names are given in [brackets].
+#
 # commented args represent values filled out
 # by train task at run time. To build a functional
 # standalone config, add these in
+#
+# NOTE: the sample rate is inferred from the data file. The original
+# examples used fs = 512 Hz [fs]; fetch the data at that rate
+# (projects/data/config.yaml: fetch.sample_rate) to match it.
 
 model:
   arch:
@@ -10,34 +18,44 @@ model:
   loss:
     class_path: train.metrics.PsdRatio
     init_args:
-      fftlength: 2
-      asd: False
+      fftlength: 2          # [fft_length]
+      overlap: null         # [overlap] -> fftlength / 2
+      asd: false            # original loss is a PSD ratio
+      average: mean         # mean-averaged Welch PSD
+      psd_weight: 1.0       # [psd_weight]
+      mse_weight: 0.0       # [mse_weight]
+      reduction: sum        # summed over the batch
   metric:
     class_path: train.metrics.OnlinePsdRatio
     init_args:
+      stitch: overlap_add   # [window] = hanning overlap-add
       filter_pad: 0.8
-      edge_pad: 0.2
-  patience: 20
+      edge_pad: 0.2         # only used with stitch: edge
+  # original stops after 5 epochs without improvement
+  patience: 5
 data:
   # loading args
   # fname:
   # channels: []
-  train_duration: 1024
-  test_duration: 4096
-  train_stride: 0.25
-  valid_frac: 0.10
-  inference_sampling_rate: 16
+  train_duration: 1024      # [train_duration]
+  test_duration: 1024       # [clean_duration], directly after training
+  valid_frac: 0.1           # [train_frac] = 0.9
   start_offset: 0
 
+  # windowing args
+  kernel_length: 8          # [train_kernel] = [clean_kernel]
+  train_stride: 0.25        # [train_stride]
+  shuffle: false            # windows in time order
+  inference_sampling_rate: 0.25  # 1 / [clean_stride] = 1 / 4s
+
   # preprocessing args
-  batch_size: 32
-  kernel_length: 8
-  filt_order: 8
-  # freq_low: []
-  # freq_high: []
+  batch_size: 32            # [batch_size]
+  filt_order: 8             # [filt_order]
+  # freq_low: []            # [filt_fl]
+  # freq_high: []           # [filt_fh]
 optimizer:
-  lr: 1e-3
-  weight_decay: 1e-5
+  lr: 1e-3                  # [lr]
+  weight_decay: 1e-5        # [weight_decay]
 lr_scheduler:
   monitor: val_loss
   factor: 0.2
@@ -54,11 +72,9 @@ trainer:
         flush_logs_every_n_steps: 10
   # devices:
   # strategy: set to ddp if len(devices) > 1
-  # don't get much of a boost from MP training right
-  # now because our convolutions aren't really large enough
   # precision: 16-mixed
   accelerator: auto
-  max_epochs: 1000
+  max_epochs: 20            # [max_epochs]
   check_val_every_n_epoch: 1
   log_every_n_steps: 20
   benchmark: true
