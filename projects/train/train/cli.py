@@ -14,9 +14,10 @@ class AframeCLI(LightningCLI):
         parser.add_argument("--verbose", type=bool, default=False)
         parser.add_argument("--output-dir", type=str, default=None)
 
+        # Adam + ReduceLROnPlateau on the validation loss,
+        # as in the original DeepClean training script
         parser.add_optimizer_args(torch.optim.Adam)
-        parser.add_lr_scheduler_args(torch.optim.lr_scheduler.OneCycleLR)
-        # parser.add_lr_scheduler_args(ReduceLROnPlateau)
+        parser.add_lr_scheduler_args(ReduceLROnPlateau)
 
         parser.link_arguments(
             "data.num_witnesses",
@@ -65,15 +66,6 @@ class AframeCLI(LightningCLI):
             "model.metric.init_args.y_scaler",
             apply_on="instantiate",
         )
-
-        # link optimizer and scheduler args
-        parser.link_arguments(
-            "data.steps_per_epoch",
-            "lr_scheduler.steps_per_epoch",
-            apply_on="instantiate",
-        )
-        parser.link_arguments("optimizer.lr", "lr_scheduler.max_lr")
-        parser.link_arguments("trainer.max_epochs", "lr_scheduler.epochs")
 
 
 def main(args=None):

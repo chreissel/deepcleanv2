@@ -36,12 +36,12 @@ data:
   # freq_low: []
   # freq_high: []
 optimizer:
-  lr: 4e-3
+  lr: 1e-3
+  weight_decay: 1e-5
 lr_scheduler:
-  #pct_start: 0.33
-  monitor: "val_loss"
-  factor: 0.2 
-  patience: 1 
+  monitor: val_loss
+  factor: 0.2
+  patience: 1
   threshold: 0.001
 trainer:
   # by default, use a local CSV logger.
