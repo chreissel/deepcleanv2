@@ -280,6 +280,10 @@ class DeepCleanDataset(pl.LightningDataModule):
         """
 
         stride = int(self.sample_rate / self.hparams.inference_sampling_rate)
+
+        # median-pad the witnesses so that the window grid covers
+        # the whole timeseries, as in the original DeepClean code
+        X = self._pad_last_window(X, self.kernel_size, stride)
         witnesses = InMemoryDataset(
             X,
             kernel_size=self.kernel_size,

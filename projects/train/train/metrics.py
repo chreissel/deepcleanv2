@@ -3,6 +3,7 @@ from typing import Optional
 
 import torch
 from ml4gw.transforms import SpectralDensity
+from scipy.signal.windows import hann
 from torchmetrics import Metric
 
 
@@ -109,6 +110,22 @@ class PsdRatio(torch.nn.Module):
 
 
 class OnlinePsdRatio(Metric):
+    """
+    Builds the noise prediction for a full timeseries from the
+    predictions on (overlapping) windows, postprocesses it in 1s
+    frames and compares it with the raw strain.
+
+    Args:
+        stitch:
+            How to combine the window predictions into one
+            timeseries. "overlap_add" (default) sums all windows
+            weighted by a Hann window scaled by 2 * stride / kernel,
+            as in the original DeepClean cleaning (dc-prod-clean).
+            "edge" keeps from each window only the last stride that
+            is at least `edge_pad` away from its right edge, which
+            mimics the low-latency online cleaning in projects/clean.
+    """
+
     def __init__(
         self,
         inference_sampling_rate: float,
@@ -118,8 +135,14 @@ class OnlinePsdRatio(Metric):
         sample_rate: float,
         bandpass: Callable,
         y_scaler: torch.nn.Module,
+        stitch: str = "overlap_add",
     ) -> None:
         super().__init__()
+        if stitch not in ("overlap_add", "edge"):
+            raise ValueError(
+                f'stitch must be "overlap_add" or "edge", got {stitch}'
+            )
+        self.stitch = stitch
         self.stride = int(sample_rate / inference_sampling_rate)
         self.kernel_size = int(kernel_length * sample_rate)
         self.filter_pad = int(filter_pad * sample_rate)
@@ -138,10 +161,9 @@ class OnlinePsdRatio(Metric):
             raise ValueError("Must provide loss_fn before calling update")
         getattr(self, kind).append(y)
 
-    def clean(self):
+    def _stitch_edge(self, size):
         # first build our overlapping predictions
         # into a single timeseries of noise predictions
-        size = sum([i.numel() for i in self.strain])
         batch_size = len(self.predictions[0])
         device = self.predictions[0].device
         dtype = self.predictions[0].dtype
@@ -170,8 +192,11 @@ class OnlinePsdRatio(Metric):
         set_idx += batch_offset[:, None] * self.stride
 
         for i, y in enumerate(self.predictions):
-            sidx = set_idx[: len(y)]
-            y_pred[sidx + i * batch_size * self.stride] = y[:, get_idx]
+            sidx = set_idx[: len(y)] + i * batch_size * self.stride
+            # the last window may be padded past the end of the
+            # timeseries, so drop anything that falls outside of it
+            keep = sidx < len(y_pred)
+            y_pred[sidx[keep]] = y[:, get_idx][keep]
 
             # for the very first frame, we have no choice
             # but to fill the left side with our predictions.
@@ -180,6 +205,43 @@ class OnlinePsdRatio(Metric):
             # it for providing filter padding.
             if not i:
                 y_pred[:offset] = y[0, :offset]
+        return y_pred
+
+    def _stitch_overlap_add(self, size):
+        # overlap-add of all window predictions with a Hann window
+        # normalized as in the original DeepClean code
+        # (deepclean_prod.signal._parse_window), i.e.
+        # hann(kernel) * 2 * stride / kernel
+        device = self.predictions[0].device
+        dtype = self.predictions[0].dtype
+        kernel_size = self.predictions[0].shape[-1]
+        window = hann(kernel_size) * 2 * self.stride / kernel_size
+        window = torch.tensor(window, device=device, dtype=dtype)
+
+        num_windows = sum([len(y) for y in self.predictions])
+        length = max(size, (num_windows - 1) * self.stride + kernel_size)
+        y_pred = torch.zeros((length,), device=device, dtype=dtype)
+
+        kernel_idx = torch.arange(kernel_size, device=device)
+        start = 0
+        for y in self.predictions:
+            starts = torch.arange(start, start + len(y), device=device)
+            idx = starts[:, None] * self.stride + kernel_idx
+            y_pred.index_add_(0, idx.flatten(), (y * window).flatten())
+            start += len(y)
+
+        # cut off any padding beyond the end of the timeseries
+        return y_pred[:size]
+
+    def clean(self):
+        # first build our overlapping predictions
+        # into a single timeseries of noise predictions
+        size = sum([i.numel() for i in self.strain])
+        if self.stitch == "overlap_add":
+            y_pred = self._stitch_overlap_add(size)
+        else:
+            y_pred = self._stitch_edge(size)
+        device = y_pred.device
 
         # now clean the target timeseries in the
         # online fashion, one frame at a time, plus
