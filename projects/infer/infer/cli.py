@@ -10,6 +10,7 @@ from utils.logging import configure_logging
 from train.cli import AframeCLI
 from jsonargparse import ActionConfigFile, ArgumentParser
 import glob
+import re
 from gwpy.timeseries import TimeSeriesDict, TimeSeries
 
 def get_best_checkpoint_path(checkpoint_dir):
@@ -52,6 +53,40 @@ def get_best_checkpoint_path(checkpoint_dir):
         )
     return best
 
+def find_training_run(path):
+    """
+    Return the directory of the training run that holds the
+    checkpoints/ directory and the X/y scalers.
+
+    Training writes these into the logger's log_dir, i.e.
+    <save_dir>/lightning_logs/version_<N>. Accept either that directory
+    itself or the save_dir; in the latter case use the most recent
+    version that contains a complete training run (inference adds
+    version directories with only a config.yaml to the same save_dir).
+    """
+
+    def is_run(d):
+        return os.path.isdir(os.path.join(d, "checkpoints")) and all(
+            os.path.exists(os.path.join(d, f"{i}_scaler.pt")) for i in "Xy"
+        )
+
+    if is_run(path):
+        return path
+
+    def version(d):
+        match = re.search(r"version_(\d+)$", d)
+        return int(match.group(1)) if match else -1
+
+    versions = glob.glob(os.path.join(path, "lightning_logs", "version_*"))
+    runs = sorted(filter(is_run, versions), key=version)
+    if not runs:
+        raise FileNotFoundError(
+            f"No training run (checkpoints/ and X/y scalers) found in {path} "
+            f"or {os.path.join(path, 'lightning_logs', 'version_*')}"
+        )
+    return runs[-1]
+
+
 def get_file_info(filename):
     f = filename.split('/')[-1]
     prefix = f.split('-')[0]
@@ -72,9 +107,9 @@ def main(args=None):
     )
 
     # recover model from checkpoint
-    path = cli.trainer.logger.save_dir
-    best_ckpt = get_best_checkpoint_path(path+"checkpoints")
-    weights = torch.load(best_ckpt)
+    path = find_training_run(cli.trainer.logger.save_dir)
+    best_ckpt = get_best_checkpoint_path(os.path.join(path, "checkpoints"))
+    weights = torch.load(best_ckpt, map_location="cpu", weights_only=False)
     cli.model.load_state_dict(weights["state_dict"])
     # initilize scaler
     for i in ["X", "y"]:
