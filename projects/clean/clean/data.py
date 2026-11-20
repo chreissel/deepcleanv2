@@ -24,9 +24,6 @@ class DeepCleanInferenceDataset(pl.LightningDataModule):
         witness_dir: str,
         model: InferenceModel, 
         batch_size: int = 32,
-        # clean_stride: float = 1,
-        inference_sampling_rate: float = 2,
-        kernel_size: float = 1,
         device : str = "cuda"
     ):
         super().__init__()
@@ -39,7 +36,8 @@ class DeepCleanInferenceDataset(pl.LightningDataModule):
         self.frame_iterator = frame_it(self.hoft_crawler, 
                                        self.witness_crawler, 
                                        self.channels_ordered_list, 
-                                       self.model.sample_rate)
+                                       self.model.sample_rate,
+                                       self.model.buffer_duration)
 
         self.update()
 
@@ -63,13 +61,14 @@ class DeepCleanInferenceDataset(pl.LightningDataModule):
     def sample_rate(self):
         return self.model.sample_rate
 
+    # window length and stride as used during training
     @property
     def kernel_size(self):
-        return int(self.hparams.kernel_size * self.model.sample_rate)
-    
+        return self.model.kernel_size
+
     @property
     def stride(self):
-        return int(self.model.sample_rate/self.hparams.inference_sampling_rate)
+        return self.model.stride
 
 
     def update(self):

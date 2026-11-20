@@ -32,8 +32,9 @@ class OnlineInference:
         self.dataset = dataset
         self.outdir = outdir
         self.logdir = os.path.join(self.outdir, "logs")
-        self.edge_pad = int(0.2*self.model.sample_rate)
-        self.filter_pad = int(0.8*self.model.sample_rate)
+        # pads as used during training (in samples)
+        self.edge_pad = self.model.edge_pad_size
+        self.filter_pad = self.model.filter_pad_size
         self.current_log_file = None
         self.current_date = None
 
@@ -54,8 +55,8 @@ class OnlineInference:
         # Aggregating prediction to y_pred.
         sample_rate = self.model.sample_rate
         size = len(self.dataset.y_inference.X)
-        stride = self.dataset.X_inference.stride
-        batch_size = len(next(iter(self.dataset.X_inference)))
+        stride = self.model.stride
+        batch_size = len(self.pred[0])
         edge_pad = self.edge_pad
         filter_pad = self.filter_pad
         device = self.device
@@ -66,20 +67,22 @@ class OnlineInference:
             dtype=dtype,
         )
         
+        # keep from each window the last stride that is at least
+        # `edge_pad` away from its right edge
         get_idx = torch.arange(stride, device=device)
-        offset = int(sample_rate - edge_pad - stride)
-        get_idx += offset
+        get_idx += self.model.offset
         set_idx = get_idx.view(1, -1).repeat(batch_size, 1)
         batch_offset = torch.arange(batch_size, device=device)
         set_idx += batch_offset[:, None] * stride
         for i, y in enumerate(self.pred):
-            if not i:
-                self.y_pred[:offset] = y[0, :offset]
             sidx = set_idx[:len(y)]
             self.y_pred[sidx + i*batch_size*stride] = y[:, get_idx]
 
-        self.start = sample_rate - filter_pad
-        self.stop = 2 * sample_rate + filter_pad
+        # the target second plus `filter_pad` on each side; the
+        # buffer layout guarantees these samples are all predicted
+        target = self.model.target_start
+        self.start = target - filter_pad
+        self.stop = target + sample_rate + filter_pad
         self.noise = self.y_pred[self.start:self.stop]
 
         return self.noise
@@ -143,7 +146,10 @@ class OnlineInference:
         self.current_log_file.flush()
 
     def set_fname(self):
-        self.output_t0 = self.dataset.t0
+        # dataset.t0 is the second-to-last frame in the buffer; the
+        # target second lies `future_duration` seconds before the
+        # most recent frame
+        self.output_t0 = self.dataset.t0 + 1 - self.model.future_duration
         self.fname = f"{self.dataset.prefix}-{int(self.output_t0)}-{int(self.dataset.duration)}.gwf"
         self.outfile_path = os.path.join(self.outdir, self.fname)
 

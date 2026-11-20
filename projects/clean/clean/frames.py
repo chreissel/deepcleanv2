@@ -352,8 +352,9 @@ class Buffer:
     from resampling.
     """
 
-    def __init__(self, target_sample_rate: float):
+    def __init__(self, target_sample_rate: float, duration: int = 3):
         self.target_sample_rate = target_sample_rate
+        self.duration = duration
 
         # these will all be updated using the first
         # timeseries used to update the buffer
@@ -408,7 +409,7 @@ class Buffer:
         # check if we have enough data to resample
         # the center of our buffer and return it
         dur = len(self.x) / self.sample_rate
-        if dur >= 3:
+        if dur >= self.duration:
             length = int(dur * self.target_sample_rate)
 
             # tapering the start and end of the 3 sec segment 
@@ -446,7 +447,13 @@ class Buffer:
 
 
 
-def frame_it(hoft_crawler, witness_crawler, channels: Iterable[str], sample_rate: float):
+def frame_it(
+    hoft_crawler,
+    witness_crawler,
+    channels: Iterable[str],
+    sample_rate: float,
+    buffer_duration: int = 3,
+):
     """
     Load frames from the filenames returned by an
     iterator, using a 3 second buffer to reduce
@@ -457,7 +464,7 @@ def frame_it(hoft_crawler, witness_crawler, channels: Iterable[str], sample_rate
     resampling purposes.
     """
     strain, *witnesses = channels
-    buffers = {i: Buffer(sample_rate) for i in channels}
+    buffers = {i: Buffer(sample_rate, buffer_duration) for i in channels}
     fname_buffer = None
 
     i = 0
