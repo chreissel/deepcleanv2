@@ -253,8 +253,9 @@ class DeepCleanDataset(pl.LightningDataModule):
 
         # move our dataset onto the GPU up front since
         # each batch will be roughly the same amount of
-        # data anyway. TODO: generalize for arbitrary
-        # device ids in distributed training
+        # data anyway. Use the device this process trains
+        # on (CPU, a single GPU, or this rank's GPU in
+        # distributed training)
         dataset = InMemoryDataset(
             X,
             kernel_size=self.kernel_size,
@@ -262,7 +263,7 @@ class DeepCleanDataset(pl.LightningDataModule):
             stride=stride,
             coincident=True,
             shuffle=self.hparams.shuffle,
-            device=f"cuda:{self.trainer.device_ids[0]}",
+            device=self.trainer.strategy.root_device,
         )
         return dataset
 
