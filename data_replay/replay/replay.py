@@ -62,7 +62,12 @@ def main():
         total_streaming_time_should_now_be += 1
         total_time_elapsed_so_far = time.time() - begin
         wait  = total_streaming_time_should_now_be - total_time_elapsed_so_far
-        time.sleep(wait)
+        # if copying took longer than real time, continue immediately
+        # (time.sleep raises ValueError for negative values)
+        if wait > 0:
+            time.sleep(wait)
+        else:
+            print(f"{ifo} replay is {-wait:.3f} s behind real time at {start}.")
 
 if __name__ == "__main__":
     main()
