@@ -6,7 +6,21 @@ Stage: build
 ../.. /opt/deepclean
 
 %post
+apt-get update
+apt-get install -y --no-install-recommends git
+apt-get clean
+
 python -m pip install poetry
 poetry config virtualenvs.create false
 cd /opt/deepclean/projects/clean
 poetry install
+
+# environment used by the law sandbox (deepclean.base.DeepCleanSandbox
+# runs /opt/env/bin/law inside the container): law/luigi and the
+# deepclean pipeline package, on top of the packages installed above
+python -m venv --system-site-packages /opt/env
+/opt/env/bin/pip install "luigi>=3,<4" "law>=0.1.17,<0.2"
+/opt/env/bin/pip install --no-deps -e /opt/deepclean
+
+%environment
+    export PATH=/opt/env/bin:$PATH
