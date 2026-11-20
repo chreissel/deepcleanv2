@@ -24,8 +24,10 @@ class Clean(DeepCleanTask, law.LocalWorkflow, StaticMemoryWorkflow):
 
     @workflow_condition.create_branch_map
     def create_branch_map(self):
-        filenames = [f for f in os.listdir(self.input_dir) if '.hdf5' in f]
-        files = [self.input_dir+f for f in filenames]
+        filenames = sorted(
+            f for f in os.listdir(self.input_dir) if f.endswith(".hdf5")
+        )
+        files = [os.path.join(self.input_dir, f) for f in filenames]
         branch_map = dict(enumerate(files))
         return branch_map
 
