@@ -121,9 +121,13 @@ class OnlineInference:
     def compute_asdr(self):
         asd_cleaned  = self.ts.asd(fftlength=1,overlap=0.0,method='median')
         asd_raw      = self.ts_raw.asd(fftlength=1,overlap=0.0,method='median')
-        asd_cleaned_inband = asd_cleaned.crop(self.model.freq_low, self.model.freq_high)
-        asd_raw_inband = asd_raw.crop(self.model.freq_low, self.model.freq_high)
-        asd_ratio = (asd_cleaned_inband/asd_raw_inband).value
+        # freq_low/freq_high are lists of bands (from the training
+        # config), so select the frequencies inside any of them
+        freqs = asd_raw.frequencies.value
+        inband = np.zeros(len(freqs), dtype=bool)
+        for low, high in zip(self.model.freq_low, self.model.freq_high):
+            inband |= (freqs >= low) & (freqs <= high)
+        asd_ratio = asd_cleaned.value[inband] / asd_raw.value[inband]
         self.mean_asd_ratio = np.mean(asd_ratio)
         self.max_asd_ratio = max(asd_ratio)
 
