@@ -131,6 +131,32 @@ LAW_CONFIG_FILE=luigi.cfg poetry run law run deepclean.tasks.Clean \
 ```
 While the above command runs locally, adding `--condor` will submit jobs in parallel for all individual files within the input directory. This will significantly speed up the cleaning when several nodes are available. 
 
+### Online cleaning
+Online cleaning ([`projects/clean`](./projects/clean)) cleans a live stream of 1 s frames, one frame at a time, with a trained model. It reads the strain frames from one directory and the witness frames from another; frame files must be named `<prefix>-<gps start>-1.gwf` (one prefix per directory). To test without live data, [`data_replay`](./data_replay) can replay existing frames in real time.
+
+The model has to be trained with settings the online scheme can serve: `inference_sampling_rate` must give a stride that divides 1 s (e.g. 2, 4, 16 Hz, as in [`projects/train/config.yaml`](./projects/train/config.yaml); not the 0.25 Hz of `config_offline.yaml`). Kernel length, inference rate, `edge_pad` and `filter_pad` are taken from the training run.
+
+Build the online cleaning container image
+```bash
+cd projects/clean
+apptainer build $DEEPCLEAN_CONTAINER_ROOT/online.sif apptainer.def
+cd -
+```
+
+and start the cleaning on a GPU node
+```bash
+export GPU_INDEX=0  # or whichever GPU is free
+LAW_CONFIG_FILE=luigi.cfg poetry run law run deepclean.tasks.OnlineClean \
+    --image $DEEPCLEAN_CONTAINER_ROOT/online.sif \
+    --gpus $GPU_INDEX \
+    --train-dir $RESULTS_DIR/my-first-run \
+    --hoft-dir /path/to/llhoft/H1 \
+    --witness-dir /path/to/lldetchar/H1 \
+    --output-dir $RESULTS_DIR/online \
+    --sample-rate 4096
+```
+`--train-dir` can be the training output directory (the newest complete `lightning_logs/version_*` run is used) or a specific run directory, and `--sample-rate` must be the sample rate the model was trained at. The task runs until it is stopped; pass `--max-frames N` to stop after `N` cleaned frames (the task is then marked complete). Cleaned frames are written to `--output-dir`, and the in-band ASD ratio of every frame is logged to `<output-dir>/logs/asdr_<date>.log`.
+
 #### Making changes to the code
 If you make changes to the code that you want to experiment with, you can map them into the container at run time without having to rebuild simply by passing the `--dev` flag to any of the `law run` commands.
 
