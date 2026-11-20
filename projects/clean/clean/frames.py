@@ -344,12 +344,13 @@ class LiveDataBuffer:
 @dataclass
 class Buffer:
     """
-    Maintains a 3 second buffer of a particular
-    channel's timeseries that is intended to be
-    resampled to a given `target_sample_rate`, and
-    which uses the buffer to resample the middle
-    second at each iteration to avoid edge effects
-    from resampling.
+    Maintains a rolling buffer of the most recent `duration`
+    seconds of a channel's timeseries at its native sample rate.
+    Once the buffer is full, every update returns the whole buffer
+    resampled to `target_sample_rate`; the online cleaning only uses
+    samples away from the buffer edges, which avoids resampling edge
+    effects. Dropped frames are replaced by zeros, with the data
+    tapered out and back in around them.
     """
 
     def __init__(self, target_sample_rate: float, duration: int = 3):
@@ -394,7 +395,7 @@ class Buffer:
             # and just append zeros to our buffer
             if not self.zeroed:
                 self.x[-len(self.taper) :] *= self.taper[::-1]
-            self.x = np.append(self.x, np.zeros(self.sample_rate))
+            self.x = np.append(self.x, np.zeros(int(self.sample_rate)))
             self.zeroed = True
         else:
             # otherwise append this timeseries data to
@@ -406,44 +407,21 @@ class Buffer:
             self.x = np.append(self.x, x)
             self.zeroed = False
 
-        # check if we have enough data to resample
-        # the center of our buffer and return it
-        dur = len(self.x) / self.sample_rate
-        if dur >= self.duration:
-            length = int(dur * self.target_sample_rate)
+        # wait until the buffer holds `duration` seconds,
+        # then keep only the most recent `duration` seconds
+        size = int(self.duration * self.sample_rate)
+        if len(self.x) < size:
+            return None
+        self.x = self.x[-size:]
 
-            # tapering the start and end of the 3 sec segment 
-            # to avoid any edge effect while doing the resampling
-            #  
-            #x = self.x[:len(self.taper)] * self.taper
-            #x = x[-len(self.taper) :] * self.taper[::-1]
-            # commented out as the resample function is already doing the tapering
-            
-            # resample to the target rate
-            # x = resample(self.x, length, window="hann")
-            # x = copy.deepcopy(self.x)
-            # diff = x - self.x
-            # print(f"Difference between the resampled and before resampled x in buffer: {diff}.")
-            #x = resample(self.x, length, window="boxcar")
+        # resample the whole buffer to the target rate
+        # (gwpy, as used when fetching the training data)
+        if self.sample_rate == self.target_sample_rate:
+            return self.x.copy()
+        x = TimeSeries(self.x, sample_rate=self.sample_rate)
+        return x.resample(self.target_sample_rate).value
 
-            # the below line was written for a sanity test
-            #x = 1.0*(self.x) 
 
-            # slice out the middle second of our buffer
-            # to return, then cut off the earliest second
-            # that we no longer need
-            # size = int(self.target_sample_rate)
-            #x = x[-2 * size : -size]
-            # self.x = self.x[int(self.sample_rate) :]
-
-            # Using gwpy to resample
-            x = x.resample(self.target_sample_rate)
-
-            return x
-
-        # otherwise indicate that we don't have
-        # enough data to return
-        return None
 
 
 
@@ -502,7 +480,7 @@ def frame_it(
         # concatenate them into a single array and
         # return it along with the strain filename
         # and associated data
-        if len(X) == len(witnesses):
+        if y is not None and len(X) == len(witnesses):
             X = np.stack(X)
             yield fname_buffer, y, X
 
