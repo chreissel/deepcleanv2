@@ -53,7 +53,7 @@ class OnlineInference:
         ]
 
         # Aggregating prediction to y_pred.
-        sample_rate = self.model.sample_rate
+        sample_rate = int(self.model.sample_rate)
         size = len(self.dataset.y_inference.X)
         stride = self.model.stride
         batch_size = len(self.pred[0])
