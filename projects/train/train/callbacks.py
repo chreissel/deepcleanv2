@@ -133,8 +133,14 @@ class ModelCheckpoint(ModelCheckpoint):
 
         num_witnesses = len(datamodule.witness_channels)
         sample_input = torch.randn(1, num_witnesses, kernel_size)
-        model = module.model.to("cpu")
-        trace = torch.jit.trace(model, sample_input)
+        # trace in eval mode: torch.jit.trace bakes the BatchNorm
+        # mode into the graph, and a model traced in train mode would
+        # normalize with per-batch statistics at inference time
+        # (calling .eval() on the loaded TorchScript module does not
+        # change this)
+        model = module.model.to("cpu").eval()
+        with torch.no_grad():
+            trace = torch.jit.trace(model, sample_input)
 
         save_dir = trainer.logger.log_dir or trainer.logger.save_dir
         if save_dir.startswith("s3://"):
