@@ -1,0 +1,80 @@
+# Settings of the Coherence DeepClean (CDC) paper, arXiv:2501.04883
+# (Sec. IV): 1024 s of data (first 922 s training, rest validation),
+# cleaning of the 4096 s directly after it, 8th-order Butterworth
+# bandpass, 8 s segments with 0.25 s offset, batch size 32, initial
+# learning rate 4e-3 reduced by a factor 0.2 when the validation PSD
+# ratio does not decrease over two epochs, and inference on 8 s
+# segments with 4 s overlap combined with Hann windows.
+# Not stated in the paper and taken from this repository's offline
+# config at the time: no weight decay, at most 1000 epochs, early
+# stopping after 20 epochs without improvement.
+# The sample rate comes from the data file (4096 Hz in the README).
+#
+model:
+  arch:
+    class_path: train.architectures.Autoencoder
+    init_args:
+      hidden_channels: [8, 16, 32, 64]
+  loss:
+    class_path: train.metrics.PsdRatio
+    init_args:
+      fftlength: 2          # [fft_length]
+      overlap: null         # [overlap] -> fftlength / 2
+      asd: false            # original loss is a PSD ratio
+      average: mean         # mean-averaged Welch PSD
+      psd_weight: 1.0       # [psd_weight]
+      mse_weight: 0.0       # [mse_weight]
+      reduction: sum        # summed over the batch
+  metric:
+    class_path: train.metrics.OnlinePsdRatio
+    init_args:
+      stitch: overlap_add   # [window] = hanning overlap-add
+      filter_mode: whole    # bandpass the whole segment at once
+      filter_pad: 0.8       # only used with filter_mode: framed
+      edge_pad: 0.2         # only used with stitch: edge
+  patience: 20
+data:
+  # loading args
+  # fname:
+  # channels: []
+  train_duration: 1024      # [train_duration]
+  test_duration: 4096       # cleaned segment, directly after training
+  valid_frac: 0.1           # [train_frac] = 0.9
+  start_offset: 0
+
+  # windowing args
+  kernel_length: 8          # [train_kernel] = [clean_kernel]
+  train_stride: 0.25        # [train_stride]
+  shuffle: false            # windows in time order
+  inference_sampling_rate: 0.25  # 1 / [clean_stride] = 1 / 4s
+
+  # preprocessing args
+  batch_size: 32            # [batch_size]
+  filt_order: 8             # [filt_order]
+  # freq_low: []            # [filt_fl]
+  # freq_high: []           # [filt_fh]
+optimizer:
+  lr: 4e-3
+  weight_decay: 0
+lr_scheduler:
+  monitor: val_loss
+  factor: 0.2
+  patience: 1
+  threshold: 0.001
+trainer:
+  # by default, use a local CSV logger.
+  # Options in train task for using a
+  # wandb logger instead
+  logger:
+    - class_path: lightning.pytorch.loggers.CSVLogger
+      init_args:
+        # save_dir:
+        flush_logs_every_n_steps: 10
+  # devices:
+  # strategy: set to ddp if len(devices) > 1
+  # precision: 16-mixed
+  accelerator: auto
+  max_epochs: 1000
+  check_val_every_n_epoch: 1
+  log_every_n_steps: 20
+  benchmark: true
