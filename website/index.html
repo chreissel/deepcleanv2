@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Christina Reissel</title>
+  <meta name="description" content="Christina Reissel — physicist and machine-learning researcher at MIT working on gravitational waves (LIGO) and collider physics (CMS).">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="site-header">
+    <nav class="nav">
+      <a class="brand" href="#top">Christina Reissel</a>
+      <div class="nav-links">
+        <a href="#about">About</a>
+        <a href="#research">Research</a>
+        <a href="#publications">Publications</a>
+        <a href="#contact">Contact</a>
+      </div>
+    </nav>
+  </header>
+
+  <main id="top">
+    <!-- ============ ABOUT ============ -->
+    <section id="about" class="hero">
+      <div class="hero-photo">
+        <!-- Replace assets/photo.svg with a real headshot (e.g. assets/photo.jpg) -->
+        <img src="assets/photo.svg" alt="Portrait of Christina Reissel" width="220" height="220">
+      </div>
+      <div class="hero-text">
+        <h1>Christina Reissel</h1>
+        <p class="tagline">Postdoctoral Fellow · Massachusetts Institute of Technology</p>
+        <p>
+          I am a physicist working at the intersection of <strong>fundamental physics</strong> and
+          <strong>machine learning</strong>. As a postdoc at MIT, affiliated with the
+          <a href="https://iaifi.org/">NSF AI Institute for Artificial Intelligence and Fundamental Interactions (IAIFI)</a>,
+          I develop AI methods for gravitational-wave detectors in the
+          <a href="https://www.ligo.org/">LIGO</a> collaboration: denoising detector data,
+          mitigating seismic noise, and real-time signal detection.
+        </p>
+        <p>
+          Before MIT, I did my PhD at <a href="https://ethz.ch/">ETH Zürich</a> (advised by Rainer Wallny),
+          where I worked on the <a href="https://cms.cern/">CMS experiment</a> at CERN's Large Hadron Collider
+          on precision measurements of the Higgs boson in its decay to bottom quarks. I studied physics
+          at the University of Göttingen.
+        </p>
+        <ul class="links">
+          <li><a href="https://scholar.google.com/citations?user=xYvfT5sAAAAJ&hl=en">Google Scholar</a></li>
+          <li><a href="https://github.com/chreissel">GitHub</a></li>
+          <li><a href="https://www.linkedin.com/in/christina-reissel-06bab818a/">LinkedIn</a></li>
+          <li><a href="https://inspirehep.net/search?p=a%20C.Reissel.1">INSPIRE</a></li>
+          <!-- <li><a href="assets/cv.pdf">CV</a></li> -->
+        </ul>
+      </div>
+    </section>
+
+    <!-- ============ RESEARCH ============ -->
+    <section id="research">
+      <h2>Research</h2>
+      <div class="cards">
+        <article class="card">
+          <h3>AI for gravitational-wave detectors</h3>
+          <p>
+            Machine-learning noise subtraction for LIGO, including <em>Coherence DeepClean</em>,
+            which automatically selects witness channels to clean the strain data, and neural-network
+            feedforward control that reduces microseismic motion of the seismic-isolation platforms.
+          </p>
+        </article>
+        <article class="card">
+          <h3>Anomaly detection &amp; automated discovery</h3>
+          <p>
+            Model-agnostic searches for new phenomena in scientific data. <em>AutoSciDACT</em> combines
+            contrastive embeddings with statistical two-sample tests to find and quantify deviations
+            from a reference distribution across domains.
+          </p>
+        </article>
+        <article class="card">
+          <h3>Higgs physics at CMS</h3>
+          <p>
+            Precision measurements of the Higgs boson in the H&rarr;b<span class="overline">b</span> channel
+            with the CMS experiment, plus early work on quantum machine-learning classifiers for
+            t<span class="overline">t</span>H(b<span class="overline">b</span>) analysis.
+          </p>
+        </article>
+      </div>
+    </section>
+
+    <!-- ============ PUBLICATIONS ============ -->
+    <section id="publications">
+      <h2>Selected publications</h2>
+      <p class="muted">
+        Full list on <a href="https://scholar.google.com/citations?user=xYvfT5sAAAAJ&hl=en">Google Scholar</a>
+        and <a href="https://inspirehep.net/search?p=a%20C.Reissel.1">INSPIRE</a>.
+      </p>
+
+      <ol class="pubs">
+        <li>
+          <span class="pub-title">Microseismic Noise Mitigation with Machine Learning for Advanced LIGO</span>
+          <span class="pub-authors"><b>C. Reissel</b> et al.</span>
+          <span class="pub-venue">arXiv:2511.19682 (2025)</span>
+          <span class="pub-links"><a href="https://arxiv.org/abs/2511.19682">arXiv</a></span>
+        </li>
+        <li>
+          <span class="pub-title">AutoSciDACT: Automated Scientific Discovery through Contrastive Embedding and Hypothesis Testing</span>
+          <span class="pub-authors">S. Bright-Thonney, <b>C. Reissel</b>, G. Grosso, N. Woodward, K. Govorkova, A. Novak, S. E. Park, E. Moreno, P. Harris</span>
+          <span class="pub-venue">NeurIPS 2025</span>
+          <span class="pub-links">
+            <a href="https://arxiv.org/abs/2510.21935">arXiv</a>
+            <a href="https://proceedings.neurips.cc/paper_files/paper/2025/hash/7ffd1ef4fc66ae446e77af9be997f158-Abstract-Conference.html">NeurIPS</a>
+          </span>
+        </li>
+        <li>
+          <span class="pub-title">Coherence DeepClean: Toward autonomous denoising of gravitational-wave detector data</span>
+          <span class="pub-authors"><b>C. Reissel</b>, S. Soni, M. Saleem, M. Coughlin, P. Harris, E. Katsavounidis</span>
+          <span class="pub-venue">Physical Review D (2025)</span>
+          <span class="pub-links">
+            <a href="https://arxiv.org/abs/2501.04883">arXiv</a>
+            <a href="https://journals.aps.org/prd/abstract/10.1103/35cp-vfwv">PRD</a>
+            <a href="https://github.com/chreissel/deepcleanv2">Code</a>
+          </span>
+        </li>
+        <li>
+          <span class="pub-title">Higgs boson precision measurements in the H(&rarr;b<span class="overline">b</span>) decay channel with the CMS experiment</span>
+          <span class="pub-authors"><b>C. Reissel</b></span>
+          <span class="pub-venue">PhD thesis, ETH Zürich (2024)</span>
+          <span class="pub-links"><a href="https://inspirehep.net/literature/2796301">INSPIRE</a></span>
+        </li>
+        <li>
+          <span class="pub-title">Higgs analysis with quantum classifiers</span>
+          <span class="pub-authors">V. Belis, S. González-Castillo, <b>C. Reissel</b>, S. Vallecorsa, E. F. Combarro, G. Dissertori, F. Reiter</span>
+          <span class="pub-venue">EPJ Web of Conferences (CHEP 2021)</span>
+          <span class="pub-links"><a href="https://arxiv.org/abs/2104.07692">arXiv</a></span>
+        </li>
+      </ol>
+    </section>
+
+    <!-- ============ CONTACT ============ -->
+    <section id="contact">
+      <h2>Contact</h2>
+      <p>
+        Massachusetts Institute of Technology<br>
+        Cambridge, MA, USA
+      </p>
+      <!-- Add your email here, e.g. <p><a href="mailto:you@mit.edu">you@mit.edu</a></p> -->
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <p>&copy; <span id="year">2026</span> Christina Reissel</p>
+  </footer>
+  <script>document.getElementById('year').textContent = new Date().getFullYear();</script>
+</body>
+</html>
